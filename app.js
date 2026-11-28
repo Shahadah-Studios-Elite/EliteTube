@@ -1,5 +1,5 @@
-const NEON_API_URL = "__NEON_DATA_API_URL__";
-const NEON_API_KEY = "__NEON_ANON_KEY__";
+const NEON_API_URL = "__NEON_DATA_API_URL__".replace(/\/+$/, ""); // Automatically removes trailing slashes
+const NEON_API_KEY = "__NEON_ANON_KEY__".trim();
 
 const isConfigured = NEON_API_URL.startsWith("https://") && !NEON_API_KEY.startsWith("__");
 
@@ -21,6 +21,17 @@ const demoVideos = [
 ];
 const demoComments = {};
 
+function showErrorBanner(msg) {
+  let banner = document.getElementById("errorBanner");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "errorBanner";
+    banner.style.cssText = "background:#ff2e55;color:#fff;padding:12px 16px;border-radius:8px;margin-bottom:16px;font-weight:600;word-break:break-all;";
+    document.querySelector(".feed-container").prepend(banner);
+  }
+  banner.textContent = "Neon Error: " + msg;
+}
+
 async function neonRest(path, options = {}) {
   const res = await fetch(`${NEON_API_URL}${path}`, {
     ...options,
@@ -34,7 +45,7 @@ async function neonRest(path, options = {}) {
   });
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`${res.status}: ${errText}`);
+    throw new Error(`HTTP ${res.status} — ${errText}`);
   }
   return res.json();
 }
@@ -47,14 +58,14 @@ async function initApp() {
       badge.textContent = "● Neon Live";
       badge.classList.add("live");
     } catch (err) {
-      console.error("Neon Connection Failed:", err);
-      badge.textContent = "DB Error (Check Console)";
-      badge.title = err.message;
+      badge.textContent = "DB Error";
+      showErrorBanner(`${err.message} | URL used: ${NEON_API_URL}/videos`);
       videos = [...demoVideos];
     }
   } else {
     videos = [...demoVideos];
-    badge.textContent = "Local Preview";
+    badge.textContent = "Secrets Missing";
+    showErrorBanner("GitHub Secrets were not injected. Check NEON_DATA_API_URL and NEON_ANON_KEY.");
   }
   renderFeed();
 }
