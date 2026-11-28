@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EliteTube — Stream Without Limits</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-left">
+      <button id="menuToggle" class="icon-btn" aria-label="Toggle Menu">☰</button>
+      <a href="#" class="logo" id="homeLogo">
+        <span class="logo-badge">▶</span>
+        <span class="logo-text">Elite<span class="accent">Tube</span></span>
+      </a>
+    </div>
+
+    <div class="nav-center">
+      <form id="searchForm" class="search-bar">
+        <input type="text" id="searchInput" placeholder="Search videos or channels..." autocomplete="off" />
+        <button type="submit" aria-label="Search">🔍</button>
+      </form>
+    </div>
+
+    <div class="nav-right">
+      <span id="dbStatus" class="status-pill">Connecting...</span>
+      <button id="openUploadBtn" class="upload-btn">+ Upload</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <button class="side-link active" data-category="All">🏠 Home</button>
+      <button class="side-link" data-category="Trending">🔥 Trending</button>
+      <button class="side-link" data-category="Tech">💻 Tech</button>
+      <button class="side-link" data-category="Music">🎵 Music</button>
+      <button class="side-link" data-category="Gaming">🎮 Gaming</button>
+    </aside>
+
+    <!-- Feed Area -->
+    <main class="feed-container">
+      <div class="pills-row">
+        <button class="pill active" data-category="All">All</button>
+        <button class="pill" data-category="Trending">Trending</button>
+        <button class="pill" data-category="Tech">Tech</button>
+        <button class="pill" data-category="Music">Music</button>
+        <button class="pill" data-category="Gaming">Gaming</button>
+      </div>
+
+      <div id="videoGrid" class="video-grid"></div>
+    </main>
+  </div>
+
+  <!-- Video Player Modal -->
+  <div id="playerModal" class="modal hidden">
+    <div class="modal-box player-box">
+      <button id="closePlayerBtn" class="close-btn">✕</button>
+      <div class="player-frame">
+        <video id="videoPlayer" controls autoplay playsinline></video>
+      </div>
+
+      <div class="player-info">
+        <h2 id="playerTitle">Title</h2>
+        <div class="player-actions-row">
+          <div>
+            <strong id="playerChannel">Channel</strong>
+            <span id="playerViews" class="muted">0 views</span>
+          </div>
+          <div class="action-buttons">
+            <button id="likeBtn" class="pill-action">👍 <span id="playerLikes">0</span></button>
+            <button id="shareBtn" class="pill-action">🔗 Share</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comments -->
+      <div class="comments-box">
+        <h3>Comments</h3>
+        <form id="commentForm" class="comment-form">
+          <input type="text" id="commentAuthor" placeholder="Your name" required />
+          <input type="text" id="commentInput" placeholder="Write a comment..." required />
+          <button type="submit" class="btn-primary">Comment</button>
+        </form>
+        <ul id="commentList" class="comment-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upload Modal -->
+  <div id="uploadModal" class="modal hidden">
+    <div class="modal-box upload-box">
+      <button id="closeUploadBtn" class="close-btn">✕</button>
+      <h2>Upload to EliteTube</h2>
+      <form id="uploadForm" class="upload-form">
+        <label>Video Title
+          <input type="text" id="upTitle" placeholder="Enter video title" required />
+        </label>
+        <label>Channel Name
+          <input type="text" id="upChannel" placeholder="Enter channel name" required />
+        </label>
+        <label>Category
+          <select id="upCategory">
+            <option value="Tech">Tech</option>
+            <option value="Music">Music</option>
+            <option value="Gaming">Gaming</option>
+          </select>
+        </label>
+        <label>Thumbnail URL
+          <input type="url" id="upThumb" placeholder="https://example.com" required />
+        </label>
+        <label>Video File URL (.mp4 / .webm)
+          <input type="url" id="upVideo" placeholder="https://example.com" required />
+        </label>
+        <button type="submit" class="btn-primary full">Publish Video</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
