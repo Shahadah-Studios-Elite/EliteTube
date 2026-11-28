@@ -1,8 +1,9 @@
-const NEON_API_URL = "__NEON_DATA_API_URL__".replace(/\/+$/, ""); // Automatically removes trailing slashes
-const NEON_API_KEY = "__NEON_ANON_KEY__".trim();
+const NEON_API_URL = "__NEON_DATA_API_URL__".replace(/\/+$/, "");
+const NEON_AUTH_URL = "__NEON_AUTH_URL__".replace(/\/+$/, "");
 
-const isConfigured = NEON_API_URL.startsWith("https://") && !NEON_API_KEY.startsWith("__");
+const isConfigured = NEON_API_URL.startsWith("https://") && NEON_AUTH_URL.startsWith("https://");
 
+let jwtToken = "";
 let videos = [];
 let activeVideo = null;
 let selectedCategory = "All";
@@ -32,13 +33,55 @@ function showErrorBanner(msg) {
   banner.textContent = "Neon Error: " + msg;
 }
 
+// Automatically get a valid JWT token from Neon Auth
+async function authenticateGuest() {
+  // 1. Try Better Auth Anonymous Sign-In
+  let res = await fetch(`${NEON_AUTH_URL}/sign-in/anonymous`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({})
+  });
+
+  // 2. If Anonymous is off, auto-register a guest session via Email/Password
+  if (!res.ok) {
+    const guestId = localStorage.getItem("elitetube_guest") || `guest_${Date.now()}@elitetube.app`;
+    localStorage.setItem("elitetube_guest", guestId);
+
+    res = await fetch(`${NEON_AUTH_URL}/sign-up/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: guestId,
+        password: "EliteTubeGuestPassword123!",
+        name: "EliteViewer"
+      })
+    });
+  }
+
+  // Extract JWT from header or token endpoint
+  const headerJwt = res.headers.get("set-auth-jwt");
+  if (headerJwt) return headerJwt;
+
+  const data = await res.json().catch(() => ({}));
+  if (data.token && data.token.includes(".")) return data.token;
+
+  // Fetch JWT via Better Auth /token endpoint using session token
+  const tokenRes = await fetch(`${NEON_AUTH_URL}/token`, {
+    headers: data.token ? { Authorization: `Bearer ${data.token}` } : {},
+    credentials: "include"
+  });
+  const tokenData = await tokenRes.json().catch(() => ({}));
+  if (tokenData.token) return tokenData.token;
+
+  throw new Error("Could not obtain JWT from Neon Auth. Enable Anonymous or Email sign-up in Neon Auth.");
+}
+
 async function neonRest(path, options = {}) {
   const res = await fetch(`${NEON_API_URL}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      "apikey": NEON_API_KEY,
-      "Authorization": `Bearer ${NEON_API_KEY}`,
+      "Authorization": `Bearer ${jwtToken}`,
       "Prefer": "return=representation",
       ...(options.headers || {})
     }
@@ -54,18 +97,19 @@ async function initApp() {
   const badge = document.getElementById("dbStatus");
   if (isConfigured) {
     try {
+      jwtToken = await authenticateGuest();
       videos = await neonRest("/videos?order=created_at.desc");
       badge.textContent = "● Neon Live";
       badge.classList.add("live");
     } catch (err) {
       badge.textContent = "DB Error";
-      showErrorBanner(`${err.message} | URL used: ${NEON_API_URL}/videos`);
+      showErrorBanner(err.message);
       videos = [...demoVideos];
     }
   } else {
     videos = [...demoVideos];
     badge.textContent = "Secrets Missing";
-    showErrorBanner("GitHub Secrets were not injected. Check NEON_DATA_API_URL and NEON_ANON_KEY.");
+    showErrorBanner("Check NEON_DATA_API_URL and NEON_AUTH_URL in GitHub Secrets.");
   }
   renderFeed();
 }
@@ -116,7 +160,7 @@ async function openPlayer(video) {
   document.getElementById("playerLikes").textContent = activeVideo.likes;
   document.getElementById("playerModal").classList.remove("hidden");
 
-  if (isConfigured) {
+  if (isConfigured && jwtToken) {
     await neonRest(`/videos?id=eq.${video.id}`, {
       method: "PATCH",
       body: JSON.stringify({ views: activeVideo.views })
@@ -130,7 +174,7 @@ async function loadComments(videoId) {
   listEl.innerHTML = "";
   let rows = [];
 
-  if (isConfigured) {
+  if (isConfigured && jwtToken) {
     rows = await neonRest(`/comments?video_id=eq.${videoId}&order=created_at.desc`);
   } else {
     rows = demoComments[videoId] || [];
@@ -154,7 +198,7 @@ document.getElementById("likeBtn").addEventListener("click", async () => {
   activeVideo.likes = Number(activeVideo.likes) + 1;
   document.getElementById("playerLikes").textContent = activeVideo.likes;
 
-  if (isConfigured) {
+  if (isConfigured && jwtToken) {
     await neonRest(`/videos?id=eq.${activeVideo.id}`, {
       method: "PATCH",
       body: JSON.stringify({ likes: activeVideo.likes })
@@ -174,7 +218,7 @@ document.getElementById("commentForm").addEventListener("submit", async (e) => {
   const author = document.getElementById("commentAuthor").value.trim();
   const content = document.getElementById("commentInput").value.trim();
 
-  if (isConfigured) {
+  if (isConfigured && jwtToken) {
     await neonRest("/comments", {
       method: "POST",
       body: JSON.stringify({ video_id: activeVideo.id, author, content })
@@ -202,7 +246,7 @@ document.getElementById("uploadForm").addEventListener("submit", async (e) => {
   };
 
   try {
-    if (isConfigured) {
+    if (isConfigured && jwtToken) {
       await neonRest("/videos", {
         method: "POST",
         body: JSON.stringify(payload)
@@ -249,8 +293,8 @@ document.querySelectorAll("[data-category]").forEach((btn) => {
     selectedCategory = btn.dataset.category;
     document.querySelectorAll("[data-category]").forEach((el) => el.classList.remove("active"));
     document.querySelectorAll(`[data-category="${selectedCategory}"]`).forEach((el) => el.classList.add("active"));
-    renderFeed(document.getElementById("searchInput").value);
-  });
-});
 
+renderFeed(document.getElementById("searchInput").value); 
+}); 
+});
 initApp();
