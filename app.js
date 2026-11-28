@@ -1,11 +1,12 @@
-// Replaced automatically by GitHub Actions using secrets.NEON_DATABASE_URL
-const NEON_DATABASE_URL = "__NEON_DATABASE_URL__";
+const NEON_API_URL = "__NEON_DATA_API_URL__";
+const NEON_API_KEY = "__NEON_ANON_KEY__";
+
+const isConfigured = NEON_API_URL.startsWith("https://") && !NEON_API_KEY.startsWith("__");
 
 let videos = [];
 let activeVideo = null;
 let selectedCategory = "All";
 
-// Fallback data when running locally before GitHub Actions injection
 const demoVideos = [
   {
     id: 1,
@@ -16,66 +17,40 @@ const demoVideos = [
     views: 24800,
     likes: 1420,
     category: "Tech"
-  },
-  {
-    id: 2,
-    title: "Midnight Synthwave — 24/7 Coding Radio",
-    channel_name: "NeonWave Beats",
-    thumbnail_url: "https://unsplash.com",
-    video_url: "https://googleapis.com",
-    views: 91500,
-    likes: 6300,
-    category: "Music"
   }
 ];
-const demoComments = { 1: [{ author: "DevUser", content: "Clean Neon setup!" }] };
+const demoComments = {};
 
-// Parse Neon Postgres connection string for SQL-over-HTTP
-function getNeonConfig() {
-  if (!NEON_DATABASE_URL.startsWith("postgres")) return null;
-  try {
-    const parsed = new URL(NEON_DATABASE_URL);
-    return {
-      endpoint: `https://${parsed.hostname}/sql`,
-      connectionString: NEON_DATABASE_URL
-    };
-  } catch {
-    return null;
-  }
-}
-
-const neonConfig = getNeonConfig();
-
-// Execute parameterized SQL query on Neon
-async function queryNeon(query, params = []) {
-  const response = await fetch(neonConfig.endpoint, {
-    method: "POST",
+async function neonRest(path, options = {}) {
+  const res = await fetch(`${NEON_API_URL}${path}`, {
+    ...options,
     headers: {
       "Content-Type": "application/json",
-      "Neon-Connection-String": neonConfig.connectionString
-    },
-    body: JSON.stringify({ query, params })
+      "apikey": NEON_API_KEY,
+      "Authorization": `Bearer ${NEON_API_KEY}`,
+      "Prefer": "return=representation",
+      ...(options.headers || {})
+    }
   });
-
-  if (!response.ok) {
-    throw new Error(`Neon SQL HTTP Error: ${response.status}`);
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`${res.status}: ${errText}`);
   }
-  const data = await response.json();
-  return data.rows || [];
+  return res.json();
 }
 
-// Initialize & Load Feed
 async function initApp() {
   const badge = document.getElementById("dbStatus");
-  if (neonConfig) {
+  if (isConfigured) {
     try {
-      videos = await queryNeon("SELECT * FROM videos ORDER BY created_at DESC");
+      videos = await neonRest("/videos?order=created_at.desc");
       badge.textContent = "● Neon Live";
       badge.classList.add("live");
     } catch (err) {
-      console.error(err);
+      console.error("Neon Connection Failed:", err);
+      badge.textContent = "DB Error (Check Console)";
+      badge.title = err.message;
       videos = [...demoVideos];
-      badge.textContent = "Demo Mode";
     }
   } else {
     videos = [...demoVideos];
@@ -84,7 +59,6 @@ async function initApp() {
   renderFeed();
 }
 
-// Render Video Cards
 function renderFeed(search = "") {
   const grid = document.getElementById("videoGrid");
   grid.innerHTML = "";
@@ -121,7 +95,6 @@ function renderFeed(search = "") {
   });
 }
 
-// Open Player Modal
 async function openPlayer(video) {
   activeVideo = { ...video, views: Number(video.views) + 1 };
 
@@ -132,27 +105,22 @@ async function openPlayer(video) {
   document.getElementById("playerLikes").textContent = activeVideo.likes;
   document.getElementById("playerModal").classList.remove("hidden");
 
-  if (neonConfig) {
-    await queryNeon("UPDATE videos SET views = views + 1 WHERE id = $1", [video.id]);
-  } else {
-    const target = videos.find((v) => v.id === video.id);
-    if (target) target.views = activeVideo.views;
+  if (isConfigured) {
+    await neonRest(`/videos?id=eq.${video.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ views: activeVideo.views })
+    });
   }
-
   loadComments(video.id);
 }
 
-// Fetch & Display Comments
 async function loadComments(videoId) {
   const listEl = document.getElementById("commentList");
   listEl.innerHTML = "";
   let rows = [];
 
-  if (neonConfig) {
-    rows = await queryNeon(
-      "SELECT author, content FROM comments WHERE video_id = $1 ORDER BY created_at DESC",
-      [videoId]
-    );
+  if (isConfigured) {
+    rows = await neonRest(`/comments?video_id=eq.${videoId}&order=created_at.desc`);
   } else {
     rows = demoComments[videoId] || [];
   }
@@ -170,27 +138,24 @@ function escapeHTML(str) {
   }[m]));
 }
 
-// Like Button
 document.getElementById("likeBtn").addEventListener("click", async () => {
   if (!activeVideo) return;
   activeVideo.likes = Number(activeVideo.likes) + 1;
   document.getElementById("playerLikes").textContent = activeVideo.likes;
 
-  if (neonConfig) {
-    await queryNeon("UPDATE videos SET likes = likes + 1 WHERE id = $1", [activeVideo.id]);
-  } else {
-    const target = videos.find((v) => v.id === activeVideo.id);
-    if (target) target.likes = activeVideo.likes;
+  if (isConfigured) {
+    await neonRest(`/videos?id=eq.${activeVideo.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ likes: activeVideo.likes })
+    });
   }
 });
 
-// Share Button
 document.getElementById("shareBtn").addEventListener("click", () => {
   navigator.clipboard.writeText(window.location.href);
   alert("Link copied to clipboard!");
 });
 
-// Post Comment
 document.getElementById("commentForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!activeVideo) return;
@@ -198,11 +163,11 @@ document.getElementById("commentForm").addEventListener("submit", async (e) => {
   const author = document.getElementById("commentAuthor").value.trim();
   const content = document.getElementById("commentInput").value.trim();
 
-  if (neonConfig) {
-    await queryNeon(
-      "INSERT INTO comments (video_id, author, content) VALUES ($1, $2, $3)",
-      [activeVideo.id, author, content]
-    );
+  if (isConfigured) {
+    await neonRest("/comments", {
+      method: "POST",
+      body: JSON.stringify({ video_id: activeVideo.id, author, content })
+    });
   } else {
     if (!demoComments[activeVideo.id]) demoComments[activeVideo.id] = [];
     demoComments[activeVideo.id].unshift({ author, content });
@@ -212,41 +177,37 @@ document.getElementById("commentForm").addEventListener("submit", async (e) => {
   loadComments(activeVideo.id);
 });
 
-// Upload Video
 document.getElementById("uploadForm").addEventListener("submit", async (e) => {
   e.preventDefault();
 
-  const title = document.getElementById("upTitle").value.trim();
-  const channel = document.getElementById("upChannel").value.trim();
-  const category = document.getElementById("upCategory").value;
-  const thumb = document.getElementById("upThumb").value.trim();
-  const videoUrl = document.getElementById("upVideo").value.trim();
+  const payload = {
+    title: document.getElementById("upTitle").value.trim(),
+    channel_name: document.getElementById("upChannel").value.trim(),
+    category: document.getElementById("upCategory").value,
+    thumbnail_url: document.getElementById("upThumb").value.trim(),
+    video_url: document.getElementById("upVideo").value.trim(),
+    views: 0,
+    likes: 0
+  };
 
-  if (neonConfig) {
-    await queryNeon(
-      "INSERT INTO videos (title, channel_name, category, thumbnail_url, video_url) VALUES ($1, $2, $3, $4, $5)",
-      [title, channel, category, thumb, videoUrl]
-    );
-    videos = await queryNeon("SELECT * FROM videos ORDER BY created_at DESC");
-  } else {
-    videos.unshift({
-      id: Date.now(),
-      title,
-      channel_name: channel,
-      category,
-      thumbnail_url: thumb,
-      video_url: videoUrl,
-      views: 0,
-      likes: 0
-    });
+  try {
+    if (isConfigured) {
+      await neonRest("/videos", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      videos = await neonRest("/videos?order=created_at.desc");
+    } else {
+      videos.unshift({ id: Date.now(), ...payload });
+    }
+    e.target.reset();
+    document.getElementById("uploadModal").classList.add("hidden");
+    renderFeed();
+  } catch (err) {
+    alert("Upload failed: " + err.message);
   }
-
-  e.target.reset();
-  document.getElementById("uploadModal").classList.add("hidden");
-  renderFeed();
 });
 
-// Modal & Navigation Controls
 document.getElementById("closePlayerBtn").addEventListener("click", () => {
   const player = document.getElementById("videoPlayer");
   player.pause();
