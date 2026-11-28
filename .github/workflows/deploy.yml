@@ -25,10 +25,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Inject GitHub Secrets into dist
+      - name: Inject NEON_DATABASE_URL into dist
         env:
-          NEON_DATA_API_URL: ${{ secrets.NEON_DATA_API_URL }}
-          NEON_AUTH_URL: ${{ secrets.NEON_AUTH_URL }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
         run: |
           mkdir -p dist
           cp index.html style.css app.js dist/
@@ -36,8 +35,7 @@ jobs:
           import os
           with open("dist/app.js", "r") as f:
               content = f.read()
-          content = content.replace("__NEON_DATA_API_URL__", os.environ["NEON_DATA_API_URL"])
-          content = content.replace("__NEON_AUTH_URL__", os.environ["NEON_AUTH_URL"])
+          content = content.replace("__NEON_DATABASE_URL__", os.environ["NEON_DATABASE_URL"])
           with open("dist/app.js", "w") as f:
               f.write(content)
           '
